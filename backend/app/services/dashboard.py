@@ -23,6 +23,7 @@ from app.models.attendance import AttendanceRecord, AttendanceStatus, LeaveReque
 from app.models.devices import Asset, AssetStatus, Device, DeviceStatus
 from app.models.employee import Employee
 from app.models.helpdesk import SupportTicket, TicketStatus
+from app.services.device_status import status_clause
 
 
 async def get_dashboard_stats(db: AsyncSession, tenant_id: UUID) -> dict:
@@ -84,7 +85,7 @@ async def get_dashboard_stats(db: AsyncSession, tenant_id: UUID) -> dict:
         await db.execute(
             select(func.count()).where(
                 Device.tenant_id == tenant_id,
-                Device.status == DeviceStatus.ONLINE,
+                status_clause(DeviceStatus.ONLINE),
             )
         )
     ).scalar_one()

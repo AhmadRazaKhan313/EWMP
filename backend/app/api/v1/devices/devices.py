@@ -35,6 +35,7 @@ from app.models.devices import Device, DeviceMetric, DeviceOS, DeviceScreenshot,
 from app.models.user import User
 from app.permissions.dependencies import get_current_user, get_tenant_id, require_permission
 from app.repositories.employee import EmployeeRepository
+from app.services.device_status import effective_status, status_clause
 
 router = APIRouter(prefix="/devices", tags=["Devices"])
 
@@ -416,7 +417,7 @@ async def list_devices(
 ) -> dict:
     filters = [Device.tenant_id == tenant_id, Device.is_deleted == False]
     if status:
-        filters.append(Device.status == status)
+        filters.append(status_clause(status))
     if employee_id:
         filters.append(Device.assigned_employee_id == employee_id)
 
@@ -468,7 +469,7 @@ async def list_devices(
                 "os_type": d.os_type.value,
                 "os_name": d.os_name,
                 "os_version": d.os_version,
-                "status": d.status.value,
+                "status": effective_status(d).value,
                 "last_seen_at": d.last_seen_at.isoformat() if d.last_seen_at else None,
                 "health_score": d.health_score,
                 "cpu_usage_percent": _metric_field(d.id, "cpu_usage_percent"),
@@ -663,7 +664,7 @@ async def get_device(
         "device_name": device.device_name,
         "serial_number": device.serial_number,
         "asset_tag": device.asset_tag,
-        "status": device.status.value,
+        "status": effective_status(device).value,
         "is_enrolled": device.is_enrolled,
         "agent_version": device.agent_version,
         "os_type": device.os_type.value,
