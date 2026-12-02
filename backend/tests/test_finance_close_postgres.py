@@ -192,3 +192,43 @@ async def test_permissions_and_tenant_isolation(client, org, other_org, engine):
     other_accs = await _setup(client, other_org)
     assert (await _post(client, other_h, other_accs, "2026-09-10")).status_code == 201
     assert (await client.get(f"{API}/close", headers=other_h)).json()["locked_through"] is None
+
+
+async def test_tax_rates_can_be_edited_switched_off_and_removed(client, org, other_org, engine):
+    await _setup(client, org)
+    h = _h(org["owner"])
+    c = (await client.post(f"{API}/customers", headers=h, json={"name": "Acme"})).json()
+    g = (await client.post(f"{API}/tax-rates", headers=h, json={"name": "GST", "percent": "10"})).json()
+    inv = await client.post(f"{API}/invoices", headers=h, json={
+        "customer_id": c["id"], "issue_date": "2026-10-10", "send": True,
+        "lines": [{"description": "x", "quantity": "1", "unit_price": "1000", "tax_rate_id": g["id"]}]})
+    assert inv.status_code == 201, inv.text
+
+    r = await client.patch(f"{API}/tax-rates/{g['id']}", headers=h, json={"name": "GST 18", "percent": "18"})
+    assert r.status_code == 200 and r.json()["name"] == "GST 18" and D(r.json()["percent"]) == 18
+    assert (await client.patch(f"{API}/tax-rates/{g['id']}", headers=h, json={"is_active": False})).json()["is_active"] is False
+    items = (await client.get(f"{API}/tax-rates", headers=h)).json()["items"]
+    assert items[0]["name"] == "GST 18" and items[0]["is_active"] is False and D(items[0]["percent"]) == 18
+
+    # the invoice that was already sent keeps the tax it was issued with
+    rep = (await client.get(f"{API}/reports/taxes", headers=h, params={"date_from": "2026-10-01", "date_to": "2026-10-31"})).json()
+    assert rep["sales"]["tax"] == "100.00" and rep["sales"]["taxable"] == "1000.00"
+
+    for bad in ({"percent": "101"}, {"percent": "-1"}, {"name": ""}):
+        assert (await client.patch(f"{API}/tax-rates/{g['id']}", headers=h, json=bad)).status_code == 422
+    assert (await client.patch(f"{API}/tax-rates/{g['id']}", headers=h, json={})).status_code == 200  # nothing to change
+
+    # permissions and tenants
+    viewer = _h(await _role_user(engine, org, ["finance.view"], name="TaxViewer"))
+    assert (await client.patch(f"{API}/tax-rates/{g['id']}", headers=viewer, json={"name": "x"})).status_code == 403
+    assert (await client.delete(f"{API}/tax-rates/{g['id']}", headers=viewer)).status_code == 403
+    other_h = _h(other_org["owner"])
+    assert (await client.patch(f"{API}/tax-rates/{g['id']}", headers=other_h, json={"name": "x"})).status_code == 404
+    assert (await client.delete(f"{API}/tax-rates/{g['id']}", headers=other_h)).status_code == 404
+
+    assert (await client.delete(f"{API}/tax-rates/{g['id']}", headers=h)).status_code == 200
+    assert (await client.get(f"{API}/tax-rates", headers=h)).json()["items"] == []
+    assert (await client.delete(f"{API}/tax-rates/{g['id']}", headers=h)).status_code == 404
+    # the report still names the removed rate for the old invoice
+    rep = (await client.get(f"{API}/reports/taxes", headers=h, params={"date_from": "2026-10-01", "date_to": "2026-10-31"})).json()
+    assert rep["sales"]["tax"] == "100.00" and rep["sales"]["rows"][0]["name"] == "GST 18"

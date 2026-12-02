@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { Download, Percent } from "lucide-react";
-import { Button, Card, EmptyState, PageHeader, Skeleton } from "@/components/atoms";
+import { Button, Card, EmptyState, PageHeader, Skeleton, Tabs } from "@/components/atoms";
 import { useAuthStore } from "@/store/auth.store";
 import { cn } from "@/utils/cn";
 import { formatMoney } from "@/services/finance.service";
 import { PRESET_LABEL, presetRange, type Preset } from "@/services/finance-reports.service";
 import { exportTaxReport, useTaxReport, type TaxSide } from "@/services/finance-taxes.service";
 import { inp } from "../sales/CustomerDialog";
+import { TaxRatesPanel } from "./TaxRatesPanel";
 
 const th = "px-3 py-2 text-left text-xs font-semibold text-[hsl(var(--foreground-muted))]";
 const td = "px-3 py-2 text-sm";
@@ -41,7 +42,7 @@ function Side({ title, side, currency }: { title: string; side: TaxSide; currenc
   );
 }
 
-export default function TaxesPage() {
+function TaxReport() {
   const canExport = useAuthStore((s) => s.hasPermission("finance.export"));
   const initial = useMemo(() => presetRange("this_month"), []);
   const [preset, setPreset] = useState<Preset>("this_month");
@@ -55,14 +56,6 @@ export default function TaxesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Taxes"
-        action={canExport && (
-          <div className="flex gap-2">
-            <Button variant="outline" icon={<Download size={15} />} disabled={bad || !from || !to} onClick={() => void exportTaxReport("xlsx", from, to)}>Excel</Button>
-            <Button variant="outline" icon={<Download size={15} />} disabled={bad || !from || !to} onClick={() => void exportTaxReport("csv", from, to)}>CSV</Button>
-          </div>
-        )} />
-
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-wrap gap-2">
           {PRESETS.map((p) => (
@@ -76,6 +69,12 @@ export default function TaxesPage() {
           <input id="tx-from" type="date" className={inp} value={from} onChange={(e) => { setFrom(e.target.value); setPreset("custom"); }} /></div>
         <div><label htmlFor="tx-to" className="mb-1 block text-xs font-medium">To</label>
           <input id="tx-to" type="date" className={inp} value={to} onChange={(e) => { setTo(e.target.value); setPreset("custom"); }} /></div>
+        {canExport && (
+          <div className="ml-auto flex gap-2">
+            <Button variant="outline" icon={<Download size={15} />} disabled={bad || !from || !to} onClick={() => void exportTaxReport("xlsx", from, to)}>Excel</Button>
+            <Button variant="outline" icon={<Download size={15} />} disabled={bad || !from || !to} onClick={() => void exportTaxReport("csv", from, to)}>CSV</Button>
+          </div>
+        )}
       </div>
       {bad && <p role="alert" className="text-sm text-red-600">The start date is after the end date.</p>}
 
@@ -100,6 +99,20 @@ export default function TaxesPage() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+type Tab = "report" | "rates";
+
+export default function TaxesPage() {
+  const canManage = useAuthStore((s) => s.hasPermission("finance.manage"));
+  const [tab, setTab] = useState<Tab>("report");
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Taxes" />
+      <Tabs<Tab> active={tab} onChange={setTab} tabs={[{ value: "report", label: "Tax report" }, { value: "rates", label: "Tax rates" }]} />
+      {tab === "report" ? <TaxReport /> : <TaxRatesPanel canManage={canManage} />}
     </div>
   );
 }
