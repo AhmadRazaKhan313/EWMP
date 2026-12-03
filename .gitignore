@@ -82,4 +82,3 @@ backend/diag_absent.py
 # (commit_groups.py)
 config.bat
 
-.env

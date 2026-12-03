@@ -1,6 +1,7 @@
 import { app, BrowserWindow, session, screen, shell, Tray, ipcMain } from "electron";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
+import { autoUpdater } from "electron-updater";
 import { IPC_CHANNELS } from "@shared/ipcChannels";
 import {
   getSecureValue,
@@ -28,6 +29,7 @@ import {
 } from "./widgetWindow";
 import { getTrayIcon } from "./trayIcons";
 import { loginItemOptions, shouldStartHidden } from "./autoStart";
+import { startAutoUpdate, type UpdaterLike } from "./autoUpdate";
 import type { TrayIconStatus } from "@shared/deviceTypes";
 
 // ── Single instance lock ─────────────────────────────────────────────────────
@@ -74,6 +76,10 @@ let currentUnreadCount = 0;
 app.disableHardwareAcceleration();
 
 const isDev = is.dev;
+// Window/taskbar icon: the packaged app ships it in resources/, a dev run reads build/.
+const APP_ICON = app.isPackaged
+  ? join(process.resourcesPath, "icon.png")
+  : join(__dirname, "../../build/icon.png");
 const RENDERER_URL = process.env["ELECTRON_RENDERER_URL"];
 
 function createWindow(): BrowserWindow {
@@ -86,6 +92,7 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     title: "EWMP",
+    icon: APP_ICON,
     webPreferences: {
       // Security hardening (Phase 1 DoD): the renderer never gets direct
       // Node access. All privileged calls go through the narrow, typed
@@ -159,6 +166,7 @@ function createWidgetBrowserWindow(): BrowserWindow {
     height: WIDGET_HEIGHT,
     show: false,
     title: "EWMP Widget",
+    icon: APP_ICON,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -231,24 +239,31 @@ function createTray(window: BrowserWindow): Tray {
  * widget toggle) without needing three near-duplicate call sites to stay
  * in sync by hand. */
 function rebuildTrayMenu(): void {
-  if (!mainWindow || !tray) return;
-  applyTrayStatus(
-    tray,
-    currentTrayStatus,
-    {
-      onOpen: () => mainWindow?.show(),
-      onQuit: () => {
-        isQuitting = true;
-        app.quit();
+  // While the app quits Electron destroys the tray first, and the widget
+  // window's hide/closed events still call this. Touching a destroyed Tray
+  // throws "Tray is destroyed" (an uncaught-exception dialog on exit).
+  if (!mainWindow || !tray || tray.isDestroyed()) return;
+  try {
+    applyTrayStatus(
+      tray,
+      currentTrayStatus,
+      {
+        onOpen: () => mainWindow?.show(),
+        onQuit: () => {
+          isQuitting = true;
+          app.quit();
+        },
+        onToggleWidget: () => {
+          widget.toggle();
+          rebuildTrayMenu();
+        },
       },
-      onToggleWidget: () => {
-        widget.toggle();
-        rebuildTrayMenu();
-      },
-    },
-    currentUnreadCount,
-    widget.isShown(),
-  );
+      currentUnreadCount,
+      widget.isShown(),
+    );
+  } catch (err) {
+    console.error("[tray] could not update the tray menu:", err);
+  }
 }
 
 app.on("second-instance", () => {
@@ -312,7 +327,7 @@ app.whenReady().then(() => {
   // below) rather than throwing, since a missed tray update for one
   // status change is harmless — the next status change corrects it.
   ipcMain.handle(IPC_CHANNELS.TRAY_SET_STATUS, (_event, status: TrayIconStatus) => {
-    if (!mainWindow || !tray) return;
+    if (!mainWindow || !tray || tray.isDestroyed()) return;
     currentTrayStatus = status;
     rebuildTrayMenu();
   });
@@ -323,7 +338,7 @@ app.whenReady().then(() => {
   // right-click at that instant, replacing it out from under them could
   // dismiss or glitch it. Tooltip text has no such risk.
   ipcMain.handle(IPC_CHANNELS.TRAY_SET_TOOLTIP, (_event, text: string) => {
-    tray?.setToolTip(text);
+    if (tray && !tray.isDestroyed()) tray.setToolTip(text);
   });
   // Notifications badge: the renderer polls GET /notifications/unread-count
   // (see hooks/useNotificationBadge.ts) and pushes the number here. Two
@@ -433,6 +448,18 @@ app.whenReady().then(() => {
 
   tray = createTray(mainWindow);
   rebuildTrayMenu();
+
+  // Last, and guarded: an update problem must never stop the app itself from
+  // starting. New versions download in the background and install on quit.
+  try {
+    startAutoUpdate({
+      updater: autoUpdater as unknown as UpdaterLike,
+      isPackaged: app.isPackaged,
+      log: (message) => console.log(message),
+    });
+  } catch (err) {
+    console.error("[update] could not start:", err);
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
