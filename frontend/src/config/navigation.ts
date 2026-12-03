@@ -9,7 +9,7 @@
  * To move a page between the sidebar and Settings -> Management, move its
  * entry between NAV_SECTIONS and MANAGEMENT_GROUPS below. Nothing else changes.
  */
-import { Percent, Lock, Landmark,
+import { Coins, Percent, Lock, Landmark,
   BarChart3, Bot, Briefcase, Building2, CalendarDays, Clock, CreditCard, DollarSign,
   Headphones, LayoutDashboard, MapPin, Monitor, Package, Plane, Settings, Shield,
   PiggyBank, Receipt, ShoppingCart, Store, TrendingUp, UserPlus, UserSearch, Users, Wallet, Workflow, type LucideIcon,
@@ -126,6 +126,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Banking", href: "/finance/banking", icon: Landmark, permission: "finance.view" },
       { label: "Taxes", href: "/finance/taxes", icon: Percent, permission: "finance.view" },
       { label: "Close books", href: "/finance/close", icon: Lock, permission: "finance.view" },
+      { label: "Exchange rates", href: "/finance/exchange-rates", icon: Coins, permission: "finance.view" },
       { label: "Onboarding", href: "/onboarding", icon: UserPlus,
         anyPermission: ["onboarding.view", "onboarding.view_own", "offers.manage", "offers.approve"] },
       {

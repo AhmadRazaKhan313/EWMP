@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/atoms";
 import { formatMoney, useFinAccounts } from "@/services/finance.service";
 import { billAccounts, needsApproval, useApprovalLimit, useCreateBill, useVendors, type BillLine } from "@/services/finance-purchases.service";
+import { useExchangeRates, rateOn } from "@/services/finance-rates.service";
 import { lineNet, useTaxRates } from "@/services/finance-sales.service";
 import { inp, Modal } from "../sales/CustomerDialog";
 import { VendorDialog } from "./VendorDialog";
@@ -32,12 +33,16 @@ export function BillDialog({ baseCurrency, onClose }: { baseCurrency: string; on
   const vendor = vendors.data?.find((v) => v.id === vendorId);
   const cur = (currency || vendor?.currency || baseCurrency).toUpperCase();
   const foreign = cur !== baseCurrency.toUpperCase();
+  const rates = useExchangeRates();
+  const saved = foreign ? rateOn(rates.data, cur, issue) : null;
+  const rateBad = rate.trim() !== "" && !(num.test(rate) && parseFloat(rate) > 0);
+  const needsRate = foreign && rate.trim() === "" && !saved && !rates.isLoading;
   const expenseAccounts = billAccounts(accounts.data ?? []);
   const pct = (id: string | null) => parseFloat(taxes.data?.find((t) => t.id === id)?.percent ?? "0");
   const subtotal = lines.reduce((s, l) => s + lineNet(l), 0);
   const tax = lines.reduce((s, l) => s + Math.round(lineNet(l) * pct(l.tax_rate_id)) / 100, 0);
   const linesOk = lines.every((l) => l.description.trim() && num.test(l.quantity) && parseFloat(l.quantity) > 0 && num.test(l.unit_price));
-  const ready = !!vendorId && !!issue && linesOk && (!due || due >= issue) && (!rate || (num.test(rate) && parseFloat(rate) > 0));
+  const ready = !!vendorId && !!issue && linesOk && (!due || due >= issue) && !rateBad && !needsRate;
   const rateNum = foreign ? parseFloat(rate || "0") || 0 : 1;
   const overLimit = needsApproval({ total: String(subtotal + tax), exchange_rate: String(rateNum || 1) }, limit) && (!foreign || rateNum > 0);
   const patch = (i: number, p: Partial<BillLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
@@ -60,9 +65,9 @@ export function BillDialog({ baseCurrency, onClose }: { baseCurrency: string; on
       <Modal title="New bill" onClose={onClose} footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false)}>Save as draft</Button>
+          <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false).catch(() => undefined)}>Save as draft</Button>
           <span title={overLimit ? "Above the approval limit: save as draft, then request approval" : undefined}>
-            <Button size="sm" disabled={!ready || create.isPending || overLimit} onClick={() => void save(true)}>{create.isPending ? "Saving…" : "Save & post"}</Button>
+            <Button size="sm" disabled={!ready || create.isPending || overLimit} onClick={() => void save(true).catch(() => undefined)}>{create.isPending ? "Saving…" : "Save & post"}</Button>
           </span>
         </>
       }>
@@ -81,7 +86,11 @@ export function BillDialog({ baseCurrency, onClose }: { baseCurrency: string; on
           <div><label htmlFor="b-due" className="mb-1 block text-xs font-medium">Due date (blank = vendor terms)</label><input id="b-due" type="date" className={inp} value={due} onChange={(e) => setDue(e.target.value)} /></div>
           <div><label htmlFor="b-cur" className="mb-1 block text-xs font-medium">Currency</label><input id="b-cur" maxLength={3} className={inp} placeholder={vendor?.currency ?? baseCurrency} value={currency} onChange={(e) => setCurrency(e.target.value)} /></div>
           {foreign && (
-            <div><label htmlFor="b-rate" className="mb-1 block text-xs font-medium">Exchange rate to {baseCurrency} (blank = saved rate)</label><input id="b-rate" inputMode="decimal" className={inp} value={rate} onChange={(e) => setRate(e.target.value)} /></div>
+            <div><label htmlFor="b-rate" className="mb-1 block text-xs font-medium">Exchange rate to {baseCurrency} (blank = saved rate)</label><input id="b-rate" inputMode="decimal" className={inp} value={rate} placeholder={saved ? saved.rate : `1 ${cur} = ? ${baseCurrency}`} onChange={(e) => setRate(e.target.value)} />
+              {rateBad ? <p role="alert" className="mt-1 text-xs text-red-600">Type a number, for example 0.00357. This is how many {baseCurrency} 1 {cur} is worth.</p>
+                : saved ? <p className="mt-1 text-xs text-[hsl(var(--foreground-muted))]">Saved rate: 1 {cur} = {saved.rate} {baseCurrency} (from {saved.on_date}). Leave blank to use it.</p>
+                : needsRate ? <p role="alert" className="mt-1 text-xs text-red-600">No saved rate for {cur}. Type today's rate here, or save rates under Finance → Exchange rates.</p> : null}
+            </div>
           )}
         </div>
 

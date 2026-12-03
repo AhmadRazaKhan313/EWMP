@@ -49,7 +49,7 @@ export function RecurringDialog({ baseCurrency, onClose }: { baseCurrency: strin
     <Modal title="New recurring invoice" onClose={onClose} footer={
       <>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save()}>{create.isPending ? "Saving…" : "Save schedule"}</Button>
+        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save().catch(() => undefined)}>{create.isPending ? "Saving…" : "Save schedule"}</Button>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-2">

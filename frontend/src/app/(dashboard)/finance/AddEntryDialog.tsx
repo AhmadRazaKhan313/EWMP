@@ -167,7 +167,7 @@ export function AddEntryDialog({
         </div>
         <div className="flex justify-end gap-2 border-t border-[hsl(var(--border))] p-4">
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={!ready || busy} onClick={() => void submit()}>{busy ? "Saving…" : "Save entry"}</Button>
+          <Button size="sm" disabled={!ready || busy} onClick={() => void submit().catch(() => undefined)}>{busy ? "Saving…" : "Save entry"}</Button>
         </div>
       </div>
     </div>

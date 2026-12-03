@@ -51,7 +51,7 @@ export function PaymentDialog({ baseCurrency, preset, onClose }: { baseCurrency:
     <Modal title="Record payment" onClose={onClose} footer={
       <>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save()}>{create.isPending ? "Saving…" : "Save payment"}</Button>
+        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save().catch(() => undefined)}>{create.isPending ? "Saving…" : "Save payment"}</Button>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-2">

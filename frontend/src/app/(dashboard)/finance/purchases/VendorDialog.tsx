@@ -24,7 +24,7 @@ export function VendorDialog({ onClose, onCreated }: { onClose: () => void; onCr
     <Modal title="Add vendor" onClose={onClose} footer={
       <>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save()}>{create.isPending ? "Saving…" : "Save vendor"}</Button>
+        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save().catch(() => undefined)}>{create.isPending ? "Saving…" : "Save vendor"}</Button>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-2">

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/atoms";
 import { formatMoney } from "@/services/finance.service";
+import { useExchangeRates, rateOn } from "@/services/finance-rates.service";
 import { lineNet, useCreateInvoice, useCustomers, useTaxRates, type InvoiceLine } from "@/services/finance-sales.service";
 import { CustomerDialog, inp, Modal } from "./CustomerDialog";
 
@@ -14,6 +15,7 @@ const num = /^\d+(\.\d+)?$/;
 export function InvoiceDialog({ baseCurrency, onClose }: { baseCurrency: string; onClose: () => void }) {
   const customers = useCustomers();
   const taxes = useTaxRates();
+  const rates = useExchangeRates();
   const create = useCreateInvoice();
   const [customerId, setCustomerId] = useState("");
   const [issue, setIssue] = useState(today());
@@ -27,11 +29,14 @@ export function InvoiceDialog({ baseCurrency, onClose }: { baseCurrency: string;
   const cust = customers.data?.find((c) => c.id === customerId);
   const cur = (currency || cust?.currency || baseCurrency).toUpperCase();
   const foreign = cur !== baseCurrency.toUpperCase();
+  const saved = foreign ? rateOn(rates.data, cur, issue) : null;
+  const rateBad = rate.trim() !== "" && !(num.test(rate) && parseFloat(rate) > 0);
+  const needsRate = foreign && rate.trim() === "" && !saved && !rates.isLoading;
   const pct = (id: string | null) => parseFloat(taxes.data?.find((t) => t.id === id)?.percent ?? "0");
   const subtotal = lines.reduce((s, l) => s + lineNet(l), 0);
   const tax = lines.reduce((s, l) => s + (Math.round(lineNet(l) * pct(l.tax_rate_id)) / 100), 0);
   const linesOk = lines.every((l) => l.description.trim() && num.test(l.quantity) && parseFloat(l.quantity) > 0 && num.test(l.unit_price));
-  const ready = !!customerId && !!issue && linesOk && (!due || due >= issue) && (!rate || (num.test(rate) && parseFloat(rate) > 0));
+  const ready = !!customerId && !!issue && linesOk && (!due || due >= issue) && !rateBad && !needsRate;
 
   const patch = (i: number, p: Partial<InvoiceLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
 
@@ -52,8 +57,8 @@ export function InvoiceDialog({ baseCurrency, onClose }: { baseCurrency: string;
       <Modal title="New invoice" onClose={onClose} footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false)}>Save as draft</Button>
-          <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save(true)}>{create.isPending ? "Saving…" : "Save & send"}</Button>
+          <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false).catch(() => undefined)}>Save as draft</Button>
+          <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save(true).catch(() => undefined)}>{create.isPending ? "Saving…" : "Save & send"}</Button>
         </>
       }>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -75,7 +80,10 @@ export function InvoiceDialog({ baseCurrency, onClose }: { baseCurrency: string;
           {foreign && (
             <div className="sm:col-span-2">
               <label htmlFor="i-rate" className="mb-1 block text-xs font-medium">Exchange rate to {baseCurrency} (blank = saved rate)</label>
-              <input id="i-rate" inputMode="decimal" className={inp} value={rate} onChange={(e) => setRate(e.target.value)} />
+              <input id="i-rate" inputMode="decimal" className={inp} value={rate} placeholder={saved ? saved.rate : `1 ${cur} = ? ${baseCurrency}`} onChange={(e) => setRate(e.target.value)} />
+              {rateBad ? <p role="alert" className="mt-1 text-xs text-red-600">Type a number, for example 0.00357. This is how many {baseCurrency} 1 {cur} is worth.</p>
+                : saved ? <p className="mt-1 text-xs text-[hsl(var(--foreground-muted))]">Saved rate: 1 {cur} = {saved.rate} {baseCurrency} (from {saved.on_date}). Leave blank to use it.</p>
+                : needsRate ? <p role="alert" className="mt-1 text-xs text-red-600">No saved rate for {cur}. Type today's rate here: how many {baseCurrency} 1 {cur} is worth. You can also save rates under Finance → Exchange rates.</p> : null}
             </div>
           )}
         </div>

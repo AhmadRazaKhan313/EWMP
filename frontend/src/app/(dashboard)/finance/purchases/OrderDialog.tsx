@@ -31,8 +31,8 @@ export function OrderDialog({ baseCurrency, onClose }: { baseCurrency: string; o
     <Modal title="New purchase order" onClose={onClose} footer={
       <>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-        <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false)}>Save as draft</Button>
-        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save(true)}>{create.isPending ? "Saving…" : "Save & mark sent"}</Button>
+        <Button variant="outline" size="sm" disabled={!ready || create.isPending} onClick={() => void save(false).catch(() => undefined)}>Save as draft</Button>
+        <Button size="sm" disabled={!ready || create.isPending} onClick={() => void save(true).catch(() => undefined)}>{create.isPending ? "Saving…" : "Save & mark sent"}</Button>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-3">

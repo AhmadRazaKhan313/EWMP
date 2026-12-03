@@ -16,7 +16,7 @@ export function RejectDialog({ bill, onClose }: { bill: Bill; onClose: () => voi
     <Modal title={`Reject ${bill.number}`} onClose={onClose} footer={
       <>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" disabled={!reason.trim() || reject.isPending} onClick={() => void save()}>Reject bill</Button>
+        <Button size="sm" disabled={!reason.trim() || reject.isPending} onClick={() => void save().catch(() => undefined)}>Reject bill</Button>
       </>
     }>
       <label htmlFor="rej-reason" className="mb-1 block text-xs font-medium">Reason</label>
