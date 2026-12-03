@@ -99,5 +99,5 @@ export async function importStatement(args: { file: File; accountId: string; dry
   form.append("account_id", args.accountId);
   form.append("dry_run", String(args.dryRun));
   if (args.dateOrder) form.append("date_order", args.dateOrder);
-  return (await apiClient.post<StatementImportResult>("/finance/banking/statements/import", form)).data;
+  return (await apiClient.post<StatementImportResult>("/finance/banking/statements/import", form, { headers: { "Content-Type": "multipart/form-data" } })).data;
 }
